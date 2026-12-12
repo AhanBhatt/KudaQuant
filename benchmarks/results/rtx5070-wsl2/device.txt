@@ -1,0 +1,9 @@
+NVIDIA GeForce RTX 5070 Laptop GPU | SM 12.0 | VRAM 8546484224 B | L2 33554432 B | CUDA driver/runtime 13030/13030 | cuBLAS 130501
+Host OS: Windows 11 with Ubuntu 24.04.3 LTS on WSL2
+WSL2 kernel: 6.6.87.2-microsoft-standard-WSL2
+CPU: AMD Ryzen AI 7 350; system RAM: 32 GB
+Windows NVIDIA driver: 610.74 (nvidia-smi)
+Toolkit: nvcc 13.3.33; target: sm_120
+Model revision: e05864f8066d874d5f85aaff007ae57a2a7d1efe
+GGUF SHA-256: 18c92228fc1498a02506f64593f7cc8cc02f406f732a217c6ba99ad1254d4f0b
+Benchmark date: 2026-12-12

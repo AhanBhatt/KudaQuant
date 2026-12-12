@@ -1,0 +1,93 @@
+KudaQuant verification on WSL2 Ubuntu 24.04.3, GCC 13.3, 2026-12-12
+Projects baseline aa3f0950dbe1b706a0bb88994633d80e05d470ce
+EwokOS baseline 5ffa3824be53c7690e6395b3bee1ef1069c65390
+
+baseline/original-script.log selftest: 1028 passed, 9 failed
+baseline/cubin-selftest.log selftest: 1027 passed, 9 failed
+final/sim.log selftest: 1172 passed, 9 failed
+final/cubin.log selftest: 1171 passed, 9 failed
+final/fatbin.log selftest: 1171 passed, 9 failed
+final/fp32.log selftest: 1172 passed, 9 failed
+final/old-module.log selftest: 1171 passed, 9 failed
+
+Matched failures in the baseline and all candidate loader/fallback modes
+== qwen2 quantized (Q4_K/Q6_K/F32): qwen2 embd=256 L=2 heads=4/2 hd=64 ff=512 vocab=256 ctx=8 ==
+  [FAIL] pair==incr pos 1 col 1             max_diff=6.104e-05 (tol 1.0e-05)
+== qwen2 quantized (Q4_K/Q6_K/F32): qwen2 embd=256 L=2 heads=4/2 hd=64 ff=512 vocab=256 ctx=8 ==
+  [FAIL] pair==incr pos 2 col 0             max_diff=6.104e-05 (tol 1.0e-05)
+== qwen3 quantized (Q4_K/Q6_K/F32): qwen3 embd=256 L=2 heads=4/2 hd=64 ff=512 vocab=256 ctx=8 ==
+  [FAIL] pair==incr pos 1 col 1             max_diff=2.289e-05 (tol 1.0e-05)
+== qwen3 quantized (Q4_K/Q6_K/F32): qwen3 embd=256 L=2 heads=4/2 hd=64 ff=512 vocab=256 ctx=8 ==
+  [FAIL] pair==incr pos 2 col 0             max_diff=2.289e-05 (tol 1.0e-05)
+== qwen3 quantized (Q4_K/Q6_K/F32): qwen3 embd=256 L=2 heads=4/2 hd=64 ff=512 vocab=256 ctx=8 ==
+  [FAIL] pair==incr pos 4 col 1             max_diff=1.144e-05 (tol 1.0e-05)
+== qwen3 quantized (Q4_K/Q6_K/F32): qwen3 embd=256 L=2 heads=4/2 hd=64 ff=512 vocab=256 ctx=8 ==
+  [FAIL] pair==incr pos 5 col 0             max_diff=1.144e-05 (tol 1.0e-05)
+== qwen3 quantized (Q4_K/Q6_K/F32): qwen3 embd=256 L=2 heads=4/2 hd=64 ff=512 vocab=256 ctx=8 ==
+  [FAIL] pair==incr pos 5 col 1             max_diff=2.289e-05 (tol 1.0e-05)
+== qwen3 quantized (Q4_K/Q6_K/F32): qwen3 embd=256 L=2 heads=4/2 hd=64 ff=512 vocab=256 ctx=8 ==
+  [FAIL] pair==incr pos 6 col 0             max_diff=2.289e-05 (tol 1.0e-05)
+== gemma4 quantized: gemma4 embd=256 L=8 heads=2/2 hd=256 ff=512 vocab=256 ctx=8 ==
+  [FAIL] token pos 3 vs ref argmax
+
+EwokOS AArch64 virt (QEMU 8.2.2 TCG, 1 GiB guest, Arm GNU 14.3 Rel1)
+  machine              virt
+  arch                 aarch64-16k
+  usable mem size      1024 MB
+PASS q8_0_gemv + q8_0_row, N=1 K=32
+PASS q8_0_gemv + q8_0_row, N=7 K=96
+PASS q8_0_gemv + q8_0_row, N=133 K=224
+PASS q5k_gemv + q5k_row, N=1 K=256
+PASS q5k_gemv + q5k_row, N=7 K=768
+PASS q5k_gemv + q5k_row, N=133 K=2048
+packed KUDA smoke: 6/6
+
+Real model, CPU KUDA SIM. Prompt: The capital of France is
+
+final/qwen-baseline.log
+llm: device 0: EwokOS KUDA sim (CPU)
+llm: 335 tensors, 1.48 GiB on device
+[5 prompt tok, 18 gen tok, prefill 8052 ms, decode 41505 ms (0.41 tok/s), finish=length]
+
+final/qwen-packed.log
+llm: device 0: EwokOS KUDA sim (CPU)
+llm: 335 tensors, 1.23 GiB on device
+llm: packed weights Q8_0=8912896 B, Q5_K=51904512 B
+[5 prompt tok, 18 gen tok, prefill 9085 ms, decode 45128 ms (0.38 tok/s), finish=length]
+
+final/qwen-fp32.log
+llm: device 0: EwokOS KUDA sim (CPU)
+llm: 335 tensors, 1.48 GiB on device
+[5 prompt tok, 18 gen tok, prefill 8839 ms, decode 44363 ms (0.38 tok/s), finish=length]
+
+candidate/qwen-raw-mtp.log
+llm: device 0: EwokOS KUDA sim (CPU)
+llm: 335 tensors, 1.23 GiB on device
+llm: packed weights Q8_0=8912896 B, Q5_K=51904512 B
+[5 prompt tok, 18 gen tok, prefill 8918 ms, decode 58010 ms (0.29 tok/s), finish=length]
+llm: spec draft 14, accepted 11 (78.6%)
+
+The generated text matched byte-for-byte for all 18-token continuations.
+ Paris.
+A. True
+B. False
+
+<think>
+Thinking Process:
+
+1
+
+CUDA comparison
+Native benchmark SASS was identical in both archived runs.
+Independent-reference host kernel tests passed under ASan and UBSan.
+
+Adreno build (kudacc with local x86_64 Linux-host build workarounds)
+q8_0_gemv                  1696 bytes, 3 SSBO, 3 uniforms, local 128x1x1
+q8_0_row                   1436 bytes, 2 SSBO, 3 uniforms, local 128x1x1
+q5k_gemv                   3104 bytes, 3 SSBO, 3 uniforms, local 128x1x1
+ops_all.q8b: 46 kernels, 221888 bytes
+
+Full kudacc SM87 module failure on upstream and on the candidate
+baseline/kudacc-module.log:2197: kudacc-nv: attention_decode: backend: control flow nested deeper than 5
+kudacc-module.log:2288: kudacc-nv: attention_decode: backend: control flow nested deeper than 5
+The NVIDIA nvcc SM87 cubin and fatbin build and exercised the host parser. No physical board runtime checks.

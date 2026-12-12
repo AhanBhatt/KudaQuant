@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KudaQuant benchmark report</title><style>
+:root { color-scheme: light; --ink: #132232; --muted: #4b6072; --line: #d8e4ec;
+        --panel: #fff; --bg: #eff5f8; --packed: #007b74; --upstream: #4574a2; --blas: #8b5470; }
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); margin: 0;
+       font: 16px/1.5 system-ui, sans-serif; }
+main { width: min(1100px, 100% - 2rem); margin: 2.5rem auto 4rem; }
+header { background: #102e42; color: #fff; padding: clamp(1.4rem, 5vw, 3rem);
+         border-radius: 1rem; }
+header p { margin: .45rem 0; color: #d6e4ed; }
+header p:last-child { max-width: 68ch; }
+h1 { font-size: clamp(2rem, 6vw, 3.25rem); line-height: 1.1; margin: 0 0 .75rem; }
+h2 { font-size: 1.38rem; margin: 0 0 .25rem; }
+h3 { font-size: 1rem; margin: .9rem 0 .35rem; }
+small { color: var(--muted); font-size: .82rem; }
+section { background: var(--panel); padding: 1.3rem; border: 1px solid var(--line);
+          border-radius: .8rem; margin-top: 1.1rem; }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 25rem), 1fr));
+          gap: 1.1rem; }
+.bar { display: grid; grid-template-columns: 7.6rem 1fr 4.6rem; gap: .55rem;
+       align-items: center; margin: .24rem 0; font-size: .83rem; }
+.bar b { text-align: right; font-variant-numeric: tabular-nums; }
+.track { background: #edf2f6; border-radius: .25rem; height: .6rem; }
+.fill { display: block; height: 100%; border-radius: .25rem; }
+.packed { background: var(--packed); } .upstream_fp32 { background: var(--upstream); }
+.cublas_sgemv { background: var(--blas); }
+.table { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+caption { text-align: left; color: var(--muted); margin: .25rem 0 .5rem; }
+th, td { padding: .55rem .6rem; border-bottom: 1px solid var(--line); text-align: left; }
+tbody tr:nth-child(3n+1) { background: #e9f7f5; }
+.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+ul { padding-left: 1.2rem; } li + li { margin-top: .4rem; }
+</style>
+<main><header>
+<h1>KudaQuant benchmarks</h1>
+<p>RTX 5070 Laptop GPU · Windows 11 / WSL2 · CUDA 13.3</p>
+<p>Single-vector GEMV with GGUF Q8_0 and Q5_K weights, using the same packed kernel sources as EwokOS KUDA.</p>
+</header>
+<div class="charts"><section><h2>Device weight allocation</h2><small>MiB · common scale across shapes</small><h3>MTP projection <small>2048 × 4096 · Q8_0</small></h3><div class="bar"><span>Packed</span><span class="track" aria-hidden="true"><i class="fill packed" style="width:17.71%"></i></span><b>8.50</b></div><div class="bar"><span>Upstream FP32</span><span class="track" aria-hidden="true"><i class="fill upstream_fp32" style="width:66.67%"></i></span><b>32.00</b></div><div class="bar"><span>cuBLAS FP32</span><span class="track" aria-hidden="true"><i class="fill cublas_sgemv" style="width:66.67%"></i></span><b>32.00</b></div><h3>Delta output <small>2048 × 2048 · Q5_K</small></h3><div class="bar"><span>Packed</span><span class="track" aria-hidden="true"><i class="fill packed" style="width:5.73%"></i></span><b>2.75</b></div><div class="bar"><span>Upstream FP32</span><span class="track" aria-hidden="true"><i class="fill upstream_fp32" style="width:33.33%"></i></span><b>16.00</b></div><div class="bar"><span>cuBLAS FP32</span><span class="track" aria-hidden="true"><i class="fill cublas_sgemv" style="width:33.33%"></i></span><b>16.00</b></div><h3>FFN up <small>6144 × 2048 · Q8_0</small></h3><div class="bar"><span>Packed</span><span class="track" aria-hidden="true"><i class="fill packed" style="width:26.56%"></i></span><b>12.75</b></div><div class="bar"><span>Upstream FP32</span><span class="track" aria-hidden="true"><i class="fill upstream_fp32" style="width:100.00%"></i></span><b>48.00</b></div><div class="bar"><span>cuBLAS FP32</span><span class="track" aria-hidden="true"><i class="fill cublas_sgemv" style="width:100.00%"></i></span><b>48.00</b></div><h3>FFN down <small>2048 × 6144 · Q5_K</small></h3><div class="bar"><span>Packed</span><span class="track" aria-hidden="true"><i class="fill packed" style="width:17.19%"></i></span><b>8.25</b></div><div class="bar"><span>Upstream FP32</span><span class="track" aria-hidden="true"><i class="fill upstream_fp32" style="width:100.00%"></i></span><b>48.00</b></div><div class="bar"><span>cuBLAS FP32</span><span class="track" aria-hidden="true"><i class="fill cublas_sgemv" style="width:100.00%"></i></span><b>48.00</b></div></section>
+<section><h2>Median CUDA latency</h2><small>µs per GEMV · common scale across shapes</small><h3>MTP projection <small>2048 × 4096 · Q8_0</small></h3><div class="bar"><span>Packed</span><span class="track" aria-hidden="true"><i class="fill packed" style="width:11.07%"></i></span><b>17.19</b></div><div class="bar"><span>Upstream FP32</span><span class="track" aria-hidden="true"><i class="fill upstream_fp32" style="width:15.40%"></i></span><b>23.93</b></div><div class="bar"><span>cuBLAS FP32</span><span class="track" aria-hidden="true"><i class="fill cublas_sgemv" style="width:16.14%"></i></span><b>25.08</b></div><h3>Delta output <small>2048 × 2048 · Q5_K</small></h3><div class="bar"><span>Packed</span><span class="track" aria-hidden="true"><i class="fill packed" style="width:9.14%"></i></span><b>14.20</b></div><div class="bar"><span>Upstream FP32</span><span class="track" aria-hidden="true"><i class="fill upstream_fp32" style="width:8.35%"></i></span><b>12.98</b></div><div class="bar"><span>cuBLAS FP32</span><span class="track" aria-hidden="true"><i class="fill cublas_sgemv" style="width:9.59%"></i></span><b>14.90</b></div><h3>FFN up <small>6144 × 2048 · Q8_0</small></h3><div class="bar"><span>Packed</span><span class="track" aria-hidden="true"><i class="fill packed" style="width:12.83%"></i></span><b>19.93</b></div><div class="bar"><span>Upstream FP32</span><span class="track" aria-hidden="true"><i class="fill upstream_fp32" style="width:100.00%"></i></span><b>155.37</b></div><div class="bar"><span>cuBLAS FP32</span><span class="track" aria-hidden="true"><i class="fill cublas_sgemv" style="width:98.10%"></i></span><b>152.42</b></div><h3>FFN down <small>2048 × 6144 · Q5_K</small></h3><div class="bar"><span>Packed</span><span class="track" aria-hidden="true"><i class="fill packed" style="width:22.30%"></i></span><b>34.65</b></div><div class="bar"><span>Upstream FP32</span><span class="track" aria-hidden="true"><i class="fill upstream_fp32" style="width:93.32%"></i></span><b>144.98</b></div><div class="bar"><span>cuBLAS FP32</span><span class="track" aria-hidden="true"><i class="fill cublas_sgemv" style="width:95.77%"></i></span><b>148.80</b></div></section></div>
+<section><h2>Timing spread and numerical error</h2><div class="table"><table>
+<caption>Errors against independently unpacked weights with an FP64 dot product.</caption>
+<thead><tr><th>Shape</th><th>Weight source</th><th>Backend</th>
+<th>p10–p90 (µs)</th><th>Max abs. error</th><th>Relative L2</th></tr></thead>
+<tbody><tr><td>MTP projection</td><td>GGUF tensor</td><td>Packed</td><td class="num">16.40–18.38</td><td class="num">2.04e-07</td><td class="num">1.15e-07</td></tr><tr><td>MTP projection</td><td>GGUF tensor</td><td>Upstream FP32</td><td class="num">22.08–30.41</td><td class="num">2.92e-07</td><td class="num">1.14e-07</td></tr><tr><td>MTP projection</td><td>GGUF tensor</td><td>cuBLAS FP32</td><td class="num">23.75–108.57</td><td class="num">4.23e-07</td><td class="num">2.50e-07</td></tr><tr><td>Delta output</td><td>GGUF tensor</td><td>Packed</td><td class="num">12.94–17.54</td><td class="num">5.63e-07</td><td class="num">1.65e-07</td></tr><tr><td>Delta output</td><td>GGUF tensor</td><td>Upstream FP32</td><td class="num">12.35–15.38</td><td class="num">1.52e-07</td><td class="num">1.07e-07</td></tr><tr><td>Delta output</td><td>GGUF tensor</td><td>cuBLAS FP32</td><td class="num">13.45–18.22</td><td class="num">2.04e-07</td><td class="num">1.38e-07</td></tr><tr><td>FFN up</td><td>Synthetic weights</td><td>Packed</td><td class="num">19.14–20.95</td><td class="num">2.74e-06</td><td class="num">1.08e-07</td></tr><tr><td>FFN up</td><td>Synthetic weights</td><td>Upstream FP32</td><td class="num">143.39–179.63</td><td class="num">2.78e-06</td><td class="num">1.05e-07</td></tr><tr><td>FFN up</td><td>Synthetic weights</td><td>cuBLAS FP32</td><td class="num">144.11–166.05</td><td class="num">3.66e-06</td><td class="num">1.17e-07</td></tr><tr><td>FFN down</td><td>Synthetic weights</td><td>Packed</td><td class="num">33.67–37.13</td><td class="num">8.57e-05</td><td class="num">2.06e-07</td></tr><tr><td>FFN down</td><td>Synthetic weights</td><td>Upstream FP32</td><td class="num">143.61–162.25</td><td class="num">4.39e-05</td><td class="num">1.32e-07</td></tr><tr><td>FFN down</td><td>Synthetic weights</td><td>cuBLAS FP32</td><td class="num">141.46–165.44</td><td class="num">8.57e-05</td><td class="num">2.06e-07</td></tr></tbody></table></div></section>
+<section><h2>Measurement method</h2><ul>
+<li>31 CUDA-event batches per shape and backend, 32 GEMVs per batch, after 32 warm-up launches.
+Backend order rotates across batches. Timings include gaps between device launches in each batch.</li>
+<li>The two FP32 paths share weights dequantized once at load time. cuBLAS uses pedantic FP32 SGEMV.
+The two FFN tests use seeded synthetic GGUF blocks in the model's FFN shapes.</li>
+<li>Weight allocation is the CUDA driver address-range size. The CSV also gives the shared input and
+output allocation. CUDA context, library internals, and host memory are outside these figures.</li>
+<li>Repeated launches can reuse cached data. Small and large matrices exercise different cache regimes.</li>
+</ul></section></main></html>

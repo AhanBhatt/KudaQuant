@@ -15,4 +15,4 @@ The packed GEMV and row lookup tests passed in the host descriptor, through the 
 
 The packed source now has a portable device path for kudacc. The Adreno Q8B build emits all three new symbols with local Linux-host build workarounds. The full kudacc SM87 build fails in upstream `attention_decode` on both trees. NVIDIA nvcc successfully builds the same full module for SM87. Physical EwokOS GPU runtime validation remains open.
 
-Upstream changes are in [PR #19](https://github.com/MisaZhu/ewokos.projects/pull/19) and [PR #20](https://github.com/MisaZhu/ewokos.projects/pull/20). The final publication step is to attach the rendered demo and report to the v1.0 release and verify the public downloads.
+Upstream changes are in [PR #19](https://github.com/MisaZhu/ewokos.projects/pull/19) and [PR #20](https://github.com/MisaZhu/ewokos.projects/pull/20). The [v1.0 release](https://github.com/AhanBhatt/KudaQuant/releases/tag/v1.0) is the distribution point for the rendered report, raw samples, and 42-second demo. [Reproduction commands and validation scope](benchmarks/README.md)
