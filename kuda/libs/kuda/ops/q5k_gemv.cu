@@ -48,20 +48,14 @@ __global__ void q5k_gemv(const uint8_t *W, const float *x, float *y,
         sum += __shfl_down_sync(0xffffffffu, sum, offset);
     if (lane == 0)
         y[warp] = sum;
-#else
-#ifdef KUDA_SIM
-    int first = 0, stride = 1;
-#else
-    int first = blockIdx.x * blockDim.x + threadIdx.x;
-    int stride = gridDim.x * blockDim.x;
-#endif
-    for (int r = first; r < N; r += stride) {
+#elif defined(KUDA_SIM)
+    for (int r = 0; r < N; r++) {
         const uint8_t *row = W + (size_t)r * nb * 176;
         float sum = 0.0f;
         for (int b = 0; b < nb; b++) {
-            const uint8_t *block = row + (size_t)b * 176;
-            float d = qk_h2f(qk_rd16(block));
-            float dmin = qk_h2f(qk_rd16(block + 2));
+        const uint8_t *block = row + (size_t)b * 176;
+            float d = qk_packed_h2f(qk_rd16(block));
+            float dmin = qk_packed_h2f(qk_rd16(block + 2));
             for (int group = 0; group < 8; group++) {
                 float s, m;
                 qk_scale_min(block + 4, group, &s, &m);
@@ -76,6 +70,26 @@ __global__ void q5k_gemv(const uint8_t *W, const float *x, float *y,
         }
         y[r] = sum;
     }
+#else
+    int r = blockIdx.x * blockDim.x + threadIdx.x;
+    if (r >= N)
+        return;
+    const uint8_t *row = W + (size_t)r * nb * 176;
+    float sum = 0.0f;
+    for (int i = 0; i < K; i++) {
+        const uint8_t *block = row + (size_t)(i / 256) * 176;
+        int group = (i % 256) / 32, lane = i % 32;
+        unsigned low = block[48 + (group / 2) * 32 + lane];
+        unsigned high = block[16 + lane];
+        unsigned q = ((low >> ((group & 1) * 4)) & 15) |
+                     (((high >> group) & 1) << 4);
+        float s, m;
+        qk_scale_min(block + 4, group, &s, &m);
+        float d = qk_packed_h2f(qk_rd16(block));
+        float dmin = qk_packed_h2f(qk_rd16(block + 2));
+        sum += ((d * s) * q - dmin * m) * x[i];
+    }
+    y[r] = sum;
 #endif
 }
 

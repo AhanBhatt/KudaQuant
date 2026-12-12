@@ -36,27 +36,33 @@ __global__ void q8_0_gemv(const uint8_t *W, const float *x, float *y,
         sum += __shfl_down_sync(0xffffffffu, sum, offset);
     if (lane == 0)
         y[warp] = sum;
-#else
-    /* The SIM descriptor invokes the entire launch once. The portable
-     * device build uses independent threads and needs no subgroup intrinsics. */
-#ifdef KUDA_SIM
-    int first = 0, stride = 1;
-#else
-    int first = blockIdx.x * blockDim.x + threadIdx.x;
-    int stride = gridDim.x * blockDim.x;
-#endif
-    for (int r = first; r < N; r += stride) {
+#elif defined(KUDA_SIM)
+    /* The SIM descriptor invokes the entire launch once. */
+    for (int r = 0; r < N; r++) {
         const uint8_t *row = W + (size_t)r * nb * 34;
         float sum = 0.0f;
         for (int b = 0; b < nb; b++) {
             const uint8_t *block = row + (size_t)b * 34;
-            float d = qk_h2f(qk_rd16(block));
+            float d = qk_packed_h2f(qk_rd16(block));
             const int8_t *q = (const int8_t *)(block + 2);
             for (int col = 0; col < 32; col++)
                 sum += (d * q[col]) * x[b * 32 + col];
         }
         y[r] = sum;
     }
+#else
+    /* Portable device path for kudacc, with no warp primitives. */
+    int r = blockIdx.x * blockDim.x + threadIdx.x;
+    if (r >= N)
+        return;
+    const uint8_t *row = W + (size_t)r * nb * 34;
+    float sum = 0.0f;
+    for (int i = 0; i < K; i++) {
+        const uint8_t *block = row + (size_t)(i / 32) * 34;
+        const int8_t *q = (const int8_t *)(block + 2);
+        sum += (qk_packed_h2f(qk_rd16(block)) * q[i % 32]) * x[i];
+    }
+    y[r] = sum;
 #endif
 }
 
@@ -68,11 +74,7 @@ __global__ void q8_0_row(const uint8_t *W, float *y, int row, int K)
         return;
     const uint8_t *block = W + ((size_t)row * (K / 32) + i / 32) * 34;
     const int8_t *q = (const int8_t *)(block + 2);
-#ifdef __NVCC__
-    float d = qk_h2f_hw(qk_rd16(block));
-#else
-    float d = qk_h2f(qk_rd16(block));
-#endif
+    float d = qk_packed_h2f(qk_rd16(block));
     y[i] = d * q[i % 32];
 }
 
