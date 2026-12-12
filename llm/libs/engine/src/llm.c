@@ -694,11 +694,29 @@ static int q4e_config(void)
     return 1;
 }
 
-/* tensors converted to F32 rows at upload: no GEMV kernel reads them as is */
-static int f32_on_device(uint32_t type)
+static CUfunction f_q8_0_gemv, f_q5k_gemv, f_q8_0_row, f_q5k_row;
+static int packed_gemv;
+
+/* The GGUF type stays available for host reads. Upload and device consumers
+ * use the resident type, including slices and a tied embedding/output head. */
+static uint32_t device_weight_type(const gguf_tensor_info *ti)
 {
-    return type == GGML_TYPE_F32 || type == GGML_TYPE_BF16 ||
-           type == GGML_TYPE_Q8_0 || (type == GGML_TYPE_Q5_K && is_q35());
+    uint32_t type = ti->type;
+    if (type == GGML_TYPE_BF16)
+        return GGML_TYPE_F32;
+    if (type != GGML_TYPE_Q8_0 && type != GGML_TYPE_Q5_K)
+        return type;
+    /* Gemma4 PLE has its own Q5_K row consumer, independent of GEMV. */
+    if (type == GGML_TYPE_Q5_K && is_g4() && ti == w_ple_emb.ti)
+        return type;
+    if (!packed_gemv || ti->n_dims != 2 ||
+        ti->dims[0] % ggml_block_size(type) != 0 ||
+        strstr(ti->name, "_norm.weight") || strstr(ti->name, ".bias") ||
+        ti == w_rope_freqs.ti)
+        return GGML_TYPE_F32;
+    CUfunction gemv = type == GGML_TYPE_Q8_0 ? f_q8_0_gemv : f_q5k_gemv;
+    CUfunction row = type == GGML_TYPE_Q8_0 ? f_q8_0_row : f_q5k_row;
+    return gemv && (ti != w_emb.ti || row) ? type : GGML_TYPE_F32;
 }
 
 static int g4_config(void)
@@ -765,9 +783,8 @@ static int weight_bind(weight *w, const char *name, int optional)
 
 static size_t row_bytes(const weight *w, int K)
 {
-    if (f32_on_device(w->ti->type))
-        return (size_t)K * 4;
-    return (size_t)(K / 256) * ggml_type_size(w->ti->type);
+    uint32_t type = device_weight_type(w->ti);
+    return (size_t)(K / ggml_block_size(type)) * ggml_type_size(type);
 }
 
 static int weights_bind4(void);
@@ -1500,7 +1517,7 @@ static size_t weight_row_offset(const weight *w, int rows, int K)
 
 static int weights_upload(void)
 {
-    uint64_t total = 0;
+    uint64_t total = 0, q8_bytes = 0, q5_bytes = 0;
     int n_up = 0;
     for (uint64_t i = 0; i < gguf->n_tensors; i++) {
         const gguf_tensor_info *ti = &gguf->tensors[i];
@@ -1572,10 +1589,9 @@ static int weights_upload(void)
             buf = (uint8_t *)dst;
             nb *= 2;
         }
-        /* no GEMV kernel reads Q8_0 (or Q5_K outside gemma4's row
-         * lookups): dequantize them to F32 rows (f32_on_device) */
-        if (ti->type != GGML_TYPE_BF16 && ti->type != GGML_TYPE_F32 &&
-            f32_on_device(ti->type)) {
+        uint32_t device_type = device_weight_type(ti);
+        if (device_type == GGML_TYPE_F32 &&
+            (ti->type == GGML_TYPE_Q8_0 || ti->type == GGML_TYPE_Q5_K)) {
             uint64_t nf = nb / ggml_type_size(ti->type) *
                           ggml_block_size(ti->type);
             float *dst = malloc((size_t)nf * 4);
@@ -1670,6 +1686,10 @@ static int weights_upload(void)
         CHECK(kuMemcpyHtoD(p, buf, (size_t)nb));
         free(buf);
         total += nb;
+        if (device_type == GGML_TYPE_Q8_0)
+            q8_bytes += nb;
+        if (device_type == GGML_TYPE_Q5_K)
+            q5_bytes += nb;
         n_up++;
         for (size_t k = 0; k < sizeof(primaries) / sizeof(primaries[0]); k++)
             if (primaries[k]->ti == ti)
@@ -1717,6 +1737,9 @@ static int weights_upload(void)
     }
     printf("llm: %d tensors, %.2f GiB on device\n",
            n_up, (double)total / (1024.0 * 1024.0 * 1024.0));
+    if (q8_bytes || q5_bytes)
+        printf("llm: packed weights Q8_0=%" PRIu64 " B, Q5_K=%" PRIu64 " B\n",
+               q8_bytes, q5_bytes);
     return 1;
 }
 
@@ -1728,7 +1751,7 @@ static CUmodule mod_handle;
 static CUfunction f_rms, f_gemv, f_silu, f_add, f_mul, f_rope, f_rope_plain,
                   f_gqa, f_gqa_sc,
                   f_q4k_gemv, f_q6k_gemv, f_q4k_row, f_q6k_row,
-                  f_q5k_row, f_gelu, f_scale;
+                  f_gelu, f_scale;
 /* qwen35 kernels (required for that architecture only) */
 static CUfunction f_ssm_conv, f_gdn, f_rope_part, f_sigmoid_mul;
 /* two-token step kernels (two x columns / one row per workgroup); NULL with a
@@ -1785,10 +1808,11 @@ static CUdeviceptr upload_const(float val, int n)
 }
 
 /* --prof: wall time per kernel class (each launch is waited for) */
-enum { P_RMS, P_ELT, P_ROPE, P_GQA, P_F32, P_Q4K, P_Q6K, P_IQ, P_HEAD, P_EMB,
-       P_D2H, P_ARG, P_SMP, P_N };
+enum { P_RMS, P_ELT, P_ROPE, P_GQA, P_F32, P_Q4K, P_Q6K, P_Q8, P_Q5K, P_IQ,
+       P_HEAD, P_EMB, P_D2H, P_ARG, P_SMP, P_N };
 static const char *const prof_name[P_N] = { "rmsnorm", "add/mul/silu", "rope",
-    "attention", "gemv f32", "gemv q4k", "gemv q6k", "gemv iq2s", "lm_head",
+    "attention", "gemv f32", "gemv q4k", "gemv q6k", "gemv q8_0", "gemv q5k",
+    "gemv iq2s", "lm_head",
     "emb row", "logits d2h", "argmax", "emit" };
 static int prof_on, prof_cat;
 static double prof_ms[P_N], prof_bytes[P_N];
@@ -2130,21 +2154,28 @@ static void k_gqa(CUdeviceptr q, CUdeviceptr Kc, CUdeviceptr Vc,
 static void w_gemv(const weight *w, CUdeviceptr x, CUdeviceptr y, int N, int K)
 {
     CUdeviceptr wp = w->ptr;
+    uint32_t type = device_weight_type(w->ti);
     prof_cat = w == &w_emb || w == &w_output ? P_HEAD :
-               f32_on_device(w->ti->type) ? P_F32 :
-               w->ti->type == GGML_TYPE_Q4_K ? P_Q4K : P_Q6K;
+               type == GGML_TYPE_F32 ? P_F32 :
+               type == GGML_TYPE_Q8_0 ? P_Q8 :
+               type == GGML_TYPE_Q5_K ? P_Q5K :
+               type == GGML_TYPE_Q4_K ? P_Q4K : P_Q6K;
     if (prof_on)
-        prof_bytes[prof_cat] += (double)gguf_tensor_nbytes(w->ti);
-    if (f32_on_device(w->ti->type)) {
+        prof_bytes[prof_cat] += (double)N * row_bytes(w, K);
+    if (type == GGML_TYPE_F32) {
         CUdeviceptr nb = 0;
         void *p[6] = { &wp, &x, &nb, &y, &N, &K };
         launch1d(f_gemv, N * 32, 64, p);
+    } else if (type == GGML_TYPE_Q8_0 || type == GGML_TYPE_Q5_K) {
+        void *p[5] = { &wp, &x, &y, &N, &K };
+        launch1d(type == GGML_TYPE_Q8_0 ? f_q8_0_gemv : f_q5k_gemv,
+                 N * 32, 128, p);
     } else {
         /* Keep large vocabulary launches within the Q4_K kernel's tested row range. */
         int chunk = w->ti->type == GGML_TYPE_Q4_K && N > 65536 ? 65536 : N;
         for (int row = 0; row < N; row += chunk) {
             int nr = N - row < chunk ? N - row : chunk;
-            CUdeviceptr wr = wp + (size_t)row * (K / 256) * 144;
+            CUdeviceptr wr = wp + weight_row_offset(w, row, K);
             CUdeviceptr yr = y + (size_t)row * 4;
             int warps = (nr + 15) / 16;
             if (warps > gemv_warp_cap)
@@ -2337,9 +2368,17 @@ static void k_rope_qk(CUdeviceptr q, CUdeviceptr k, int pos0)
 static void emb_row(int tok, CUdeviceptr y)
 {
     int K = cfg->n_embd;
-    if (w_emb.ti->type == GGML_TYPE_F32) {
+    uint32_t type = device_weight_type(w_emb.ti);
+    if (type == GGML_TYPE_F32) {
         CHECK(kuMemcpyDtoD(y, w_emb.ptr + (CUdeviceptr)tok * K * 4,
                            (size_t)K * 4));
+    } else if (type == GGML_TYPE_Q8_0 || type == GGML_TYPE_Q5_K) {
+        void *p[4] = { &w_emb.ptr, &y, &tok, &K };
+        prof_cat = P_EMB;
+        if (type == GGML_TYPE_Q8_0)
+            launch1d(f_q8_0_row, K, 64, p);
+        else
+            launch1d(f_q5k_row, K / 256, 64, p);
     } else if (d_emb_src && !q4_packed && !q6_packed) {
         int rb = (K / 256) * (w_emb.ti->type == GGML_TYPE_Q4_K ? 144 : 210);
         CHECK(kuMemcpyDtoD(d_emb_src, w_emb.ptr + (size_t)tok * rb,
@@ -7049,6 +7088,8 @@ static int kuda_setup(const char *cubin_path)
         { &f_q4q6k_gemv3r_rope, "q4q6k_gemv3r_rope" },
         { &f_q4k_gemv3r_rope, "q4k_gemv3r_rope" },
         { &f_argmax, "argmax_f32" },
+        { &f_q8_0_gemv, "q8_0_gemv" }, { &f_q5k_gemv, "q5k_gemv" },
+        { &f_q8_0_row, "q8_0_row" },
         { &f_q5k_row, "q5k_row" }, { &f_gelu, "gelu" },
         { &f_scale, "scale_f32" },
         { &f_gelu_mul, "gelu_mul" }, { &f_rms_add, "rms_add" },
@@ -7083,6 +7124,8 @@ static int kuda_setup(const char *cubin_path)
     for (unsigned i = 0; i < sizeof(opt) / sizeof(opt[0]); i++)
         if (kuModuleGetFunction(opt[i].f, mod, opt[i].name) != KUDA_SUCCESS)
             *opt[i].f = NULL;
+    const char *pq = getenv("LLM_PACKED_GEMV");
+    packed_gemv = !pq || strcmp(pq, "0") != 0;
     q4_packed = f_q4k_gemvr && f_q4k_gemv3r && f_q4k_rowr;
     q6_packed = f_q6k_gemvr && f_q6k_gemv3r && f_q6k_rowr;
     CHECK(kuModuleGetFunction(&f_q4k_gemv, mod, "q4k_gemv"));

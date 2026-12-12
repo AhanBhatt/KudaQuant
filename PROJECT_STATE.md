@@ -11,4 +11,4 @@ Local WSL artifacts are in `~/kudaquant-data`. The model, pinned EwokOS checkout
 
 The portable NVIDIA module builder and host CLI builder now accept external output paths. Use them to reproduce the `sm_87` image ABI and to build the same host binary against the pinned EwokOS BSP and libc sources.
 
-The packed GEMV and row lookup tests passed in the host descriptor, through the NVIDIA cubin and fatbin loaders, on native CUDA, and in an EwokOS AArch64 QEMU guest. Expanded engine checks and real-model MTP generation are running. Native benchmark samples are ready for the report.
+The packed GEMV and row lookup tests passed in the host descriptor, through the NVIDIA cubin and fatbin loaders, on native CUDA, and in an EwokOS AArch64 QEMU guest. The expanded host descriptor suite passed all 144 added tied-embedding and fused Q/gate checks. It reproduced the nine inherited failures. On the real model, loading packed weights reduced the engine's reported resident weights from 1.48 to 1.23 GiB. The 18-token host MTP run matched plain generation and accepted 11 of 14 drafted tokens. CUDA samples are in `benchmarks/results/rtx5070-wsl2`.
