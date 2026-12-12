@@ -9,4 +9,6 @@
 
 Local WSL artifacts are in `~/kudaquant-data`. The model, pinned EwokOS checkout, toolchain, modules, executables, and transient logs live there. The checked-out project is `/mnt/d/Projects/KudaQuant` in WSL.
 
-Next, verify the packed paths through native CUDA and QEMU, compare engine results with the pinned baseline, publish the measured report and demo, then submit focused upstream PRs and tag the release.
+The portable NVIDIA module builder and host CLI builder now accept external output paths. Use them to reproduce the `sm_87` image ABI and to build the same host binary against the pinned EwokOS BSP and libc sources.
+
+The packed GEMV and row lookup tests passed in the host descriptor, through the NVIDIA cubin and fatbin loaders, on native CUDA, and in an EwokOS AArch64 QEMU guest. Expanded engine checks and real-model MTP generation are running. Native benchmark samples are ready for the report.
