@@ -479,6 +479,12 @@ int32_t vk_gfx_draw(int32_t prog_handle,
         g2d_pgl_draw_req_set_shader(&req, prog_handle,
                                     (num_unif > 0u) ? _unif.shm : 0,
                                     num_unif);
+        /* unif.size is the SEGMENT capacity, not this draw's blob span: the
+         * attach cache freezes its pinned byte count at the first fill, so a
+         * later draw with more uniforms (a different program sharing the
+         * staging shm) would be rejected against the stale smaller value. */
+        if (num_unif > 0u)
+            req.unif.size = _unif.cap;
 
         for (i = 0; i < ntex_bound; i++) {
             struct pglc_tex_layout layout;
