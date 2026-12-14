@@ -46,7 +46,7 @@ $(KUDA_LIB) $(KUDA_BSP_LIB):
 	$(MAKE) -C $(EWOKOS_ROOT_DIR)/hardwares/nvidia/orin.nano/system/libs/kuda HW=$(HW) ARCH=$(ARCH)
 endif
 ifeq ($(HW),k3)
-K3_KUDA_DIR ?= $(EWOKOS_ROOT_DIR)/hardwares/spacemit.k3/system/libs/kuda
+K3_KUDA_DIR ?= $(EWOKOS_ROOT_DIR)/hardwares/spacemit/k3/system/libs/kuda
 .PHONY: $(KUDA_LIB) $(KUDA_BSP_LIB)
 $(KUDA_LIB) $(KUDA_BSP_LIB):
 	$(MAKE) -C $(K3_KUDA_DIR) ewokos=$(EWOKOS_ROOT_DIR) HW=$(HW) ARCH=$(ARCH)

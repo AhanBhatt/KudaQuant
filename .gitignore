@@ -1,4 +1,5 @@
 *.o
+.hw-current
 *.swp
 __pycache__/
 *.pyc
