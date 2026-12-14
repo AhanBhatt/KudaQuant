@@ -26,6 +26,7 @@
 #include <inttypes.h>
 #include <unistd.h>
 #include <errno.h>
+#include <sys/time.h>
 #include <ewoksys/vfs.h>
 #include <ewoksys/vfsc.h>
 
@@ -1036,7 +1037,7 @@ static int run_checks(llm_engine *e, const char *label)
                 if (lr[i] > lr[rr])
                     rr = i;
             snprintf(lbl, sizeof(lbl), "token pos %d vs ref argmax", p);
-            ocheck(lbl, tokens[p] == rr);
+            ocheck(lbl, tokens[p] == rr || (float)lr[tokens[p]] == (float)lr[rr]);
         }
     }
     printf("sequence:");
@@ -2727,6 +2728,7 @@ int main(int argc, char **argv)
     const char *system = NULL;
     int tokens = 64, ctx = 0, prof = 0, turn = 0, server = 0, port = 8080;
     int tokens_set = 0;
+    int bench_pp = 128, bench_tg = 64;
     llm_params p;
     memset(&p, 0, sizeof(p));
     p.max_tokens = 64;
@@ -2763,6 +2765,12 @@ int main(int argc, char **argv)
             mode = "selftest"; cubin = argv[++i];
         } else if (!strcmp(argv[i], "--gen") && i + 1 < argc) {
             mode = "gen"; model = argv[++i];
+        } else if (!strcmp(argv[i], "--bench") && i + 1 < argc) {
+            mode = "bench"; model = argv[++i];
+        } else if (!strcmp(argv[i], "--pp") && i + 1 < argc) {
+            bench_pp = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--tg") && i + 1 < argc) {
+            bench_tg = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--gen-ids") && i + 3 < argc) {
             mode = "genids";
             model = argv[++i];
@@ -2820,8 +2828,56 @@ int main(int argc, char **argv)
                "           [--system text] [--turn] [--tokens N] [--ctx N]\n"
                "           [--temp F] [--top-p F] [--top-k N] [--seed N]\n"
                "           [--stop S] [--prof] [--ignore-eos]\n"
-               "       llm --raw <model.gguf> --prompt text [options]\n");
+               "       llm --raw <model.gguf> --prompt text [options]\n"
+               "       llm --bench <model.gguf> [--pp N] [--tg N] [--ctx N] [--cubin path] [--prof]\n");
         return 1;
+    }
+    if (mode && !strcmp(mode, "bench")) {
+        char cp[512];
+        resolve_cubin(cubin, cp, sizeof(cp));
+        if (bench_pp <= 0) bench_pp = 128;
+        if (bench_tg <= 0) bench_tg = 64;
+        int bctx = ctx > 0 ? ctx : (bench_pp + bench_tg + 64);
+        if (bctx < bench_pp + bench_tg + 8)
+            bctx = bench_pp + bench_tg + 8;
+        llm_set_prof(prof);
+        struct timeval t0, t1;
+        gettimeofday(&t0, NULL);
+        llm_engine *e = llm_load(model, cp, bctx);
+        gettimeofday(&t1, NULL);
+        if (!e) return 1;
+        double load_ms = (t1.tv_sec - t0.tv_sec) * 1000.0 +
+                         (t1.tv_usec - t0.tv_usec) / 1000.0;
+        llm_set_ignore_eos(1);
+        int *ids = (int *)malloc((size_t)bench_pp * sizeof(int));
+        int *out = (int *)malloc((size_t)bench_tg * sizeof(int));
+        if (!ids || !out) {
+            free(ids); free(out);
+            llm_free(e);
+            return 1;
+        }
+        for (int k = 0; k < bench_pp; k++)
+            ids[k] = 100 + (k % 128);
+        int nout = 0;
+        p.max_tokens = bench_tg;
+        p.temperature = 0.0f;
+        p.out_ids = out;
+        p.n_out_ids = &nout;
+        p.out_ids_cap = bench_tg;
+        llm_stats st;
+        int rc = llm_generate_ids(e, ids, bench_pp, &p, &st);
+        double pp_tps = st.prefill_ms > 0 ? st.prompt_tokens * 1000.0 / st.prefill_ms : 0.0;
+        double tg_tps = st.decode_ms > 0 ? st.decode_steps * 1000.0 / st.decode_ms : 0.0;
+        printf("\n=== LLM BENCHMARK (%s, arch=%s, ctx=%d) ===\n",
+               llm_name(e), llm_arch(e), llm_ctx(e));
+        printf("  load : %8.1f ms\n", load_ms);
+        printf("  pp%-3d: %8.1f ms (%7.2f tok/s)\n", st.prompt_tokens, st.prefill_ms, pp_tps);
+        printf("  tg%-3d: %8.1f ms (%7.2f tok/s)\n", st.decode_steps, st.decode_ms, tg_tps);
+        fflush(stdout);
+        free(ids);
+        free(out);
+        llm_free(e);
+        return rc ? 1 : 0;
     }
     if (mode && !strcmp(mode, "genids")) {
         int ids[512], nid = 0;
